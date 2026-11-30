@@ -9,6 +9,11 @@ No Mix project, no hex packages, no pip installs, **no network**. `verify_receip
 Elixir 1.17 / OTP 27 or later; verified on Elixir 1.19.2 / OTP 28. `verify_receipt.py` is tested
 with Python 3.11 and 3.12.
 
+**An Erlang/OTP in FIPS mode refuses Ed25519** (`:crypto.verify(:eddsa, ...)` raises `notsup`; measured on OTP 28
+built for FIPS with OpenSSL 3.5.9's FIPS provider). `verify_receipt.exs` then answers exit `2`,
+`verdict_code: ed25519_unavailable_in_runtime`: nothing was judged. Use `verify_receipt.py` there, which is not affected
+(VERDICTS.md, "A runtime that refuses Ed25519"; the upstream report: https://github.com/erlang/otp/issues/12305).
+
 ## The one thing to understand before running it
 
 **Supply a registry you obtained independently of the receipt.** The verifier will not use key
@@ -51,7 +56,7 @@ is given. The log, its checkpoints and its witnesses exist in the evaluation env
 
 The signed bytes are the receipt's canonical payload. When they carry `sequence` and
 `previous_hash`, a valid signature binds the receipt's **position in its chain**, not only its
-content. Neither verifier requires the two members. On exit `0` each ends with a note: when the
+content. Neither verifier requires the two members. On exit `0` each prints a note: when the
 signed bytes carry both, that the signature binds the receipt's position in its chain; otherwise
 what is absent, and that the signature does not bind the receipt's position in a chain. Neither
 verifier reads a chain: one receipt is checked, alone.
@@ -129,14 +134,31 @@ as written:** an annotated tag is not a GPG-signed release artifact, no such art
 tag can be moved by whoever holds the remote. What a tag gives you is a fixed name for a commit you
 can diff against any older clone; what it does not give you is a signature over that state.
 
-## A limitation this verifier discloses rather than hides
+## A limitation of the format, and how this verifier closes it
 
-**`key_id` is not inside the signed bytes.** A receipt names the registry entry that judges it, so
-whoever presents a receipt selects which entry applies by editing an unsigned field. v1 trusts the
-presenter's `key_id` to select the entry; **registries must therefore keep public keys unique per
-entry**; v2 binds `key_id` into the signed bytes and closes it. Recorded as row `V-KEYSUB` in
-`VERDICTS.md`, whose expected exit is the current behaviour so the limitation stays pinned rather
-than forgotten.
+**`key_id` is not inside the signed bytes of a v1 receipt.** A receipt names the registry entry
+that judges it, so whoever presents a receipt selects which entry applies by editing an unsigned
+field. Since the change of 2026-11-29 that choice cannot raise a key's standing: **a key's standing
+is its public key's**, so every entry of the registry that holds the receipt's public key is judged
+and the strictest answer decides, and **where the signed metadata names a `key_id`, the receipt's
+must be that text** (`key_id_mismatch`). Row `V-KEYSUB` of `VERDICTS.md` pins it: the bytes of a
+revoked entry's receipt presented under an active entry that holds the same public key are refused,
+exit `5`, `key_status_not_active` (it was exit `0` before that change). A production registry still
+never holds one public key under two entries.
+
+## Labels in the code comments
+
+`(C1)` in `verify_receipt.py` and `verify_receipt_checkpoint.exs` names class C1 of the conformance
+corpus that every public verifier of Requisition's records runs (the offline verifier kit,
+https://github.com/ScriptKittyOS/Requisition-Offline-Verifier, `conformance/README.md`): a witness
+policy of the log checkpoint and its quorum, where one witness reached by two paths, or under two
+names, is refused. No other class label appears in this folder.
+
+## What this verifier reads of a signer
+
+Nothing: a receipt and its registry have no signer member, so this verifier gives no KMS pass and
+no lab pass; the lab record verifier (`lab-verify`) and the offline record verifiers read the
+signer of a lab record.
 
 ## Pattern credit
 
@@ -193,7 +215,7 @@ not apply the rule to the other records it signs or checks: the lab records of i
 (an API of its evaluation environment, which a production release does not serve) are signed without it and chain-checked through its general JSON reader (`VERDICTS.md`, "The
 rule").
 A member name written twice is never read (there is no first-wins or last-wins), nor is nesting
-beyond 64, an integer of more than 1024 characters, a negative zero written with an exponent and
+beyond 64, an integer outside +-(2^53-1), a negative zero written with an exponent and
 no fraction (`-0e5`, which two JSON runtimes read to two values), or a file over 1,048,576 bytes;
 a timestamp must be a real calendar instant, not only the right form (`2026-02-30T00:00:00Z` is
 refused); `-0.0` displayed over a signed `0.0` is a contradiction; an empty `key_id` names no key;
@@ -202,3 +224,21 @@ verifier slow. Each of these but the size of a file has a row in `VERDICTS.md` w
 carries a valid signature; the size bound is held by a test that writes a file of exactly the
 bound and one a byte larger. The last section of `VERDICTS.md` states the rule, the measurement
 behind it, and every kind of input it now refuses that an earlier verifier accepted.
+
+## What a pass proves, and what it does not (appended 2026-11-19)
+
+Both verifiers print this sentence on every exit `0`, on a line of its own after the verdict:
+
+> A pass shows these bytes were signed under the key you supplied. It is not permission to act. Whether an action may run is decided by the issuing system when it runs.
+
+A verifier checks bytes against a key. It does not know whether the decision was used already, whether it was
+withdrawn, or what time it is. So a deadline the signed bytes carry is printed as what the record says, followed by
+`No time was compared.` Two kinds of record get such a line. A decision whose signed `verdict` is `allow` gets
+`This decision allowed execution until <time>.`, with its signed `exec_not_after`, or its `not_after` when that is
+absent. A statement record (signed `receipt_type` `requisition.lab.statement.v0`) with no signed `verdict` that signs
+`exp` gets `This statement was valid until <time>.`
+No other record gets one: a deny or a record-only act allowed nothing, and a record with no signed `verdict` and no
+`exp`, such as a caller grant, is not a decision. With `--at TIME` (one instant, `YYYY-MM-DDTHH:MM:SSZ`) the last
+line says instead whether the record's window was open at that instant. The exit code is the same either way: an
+expired decision is still a valid record. `VERDICTS.md` ("What a pass says") states the rule and the rows that hold
+it.

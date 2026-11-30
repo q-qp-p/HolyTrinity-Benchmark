@@ -1,0 +1,6 @@
+{
+  "key_id": "corpus_reading_v1",
+  "receipt_hash": "5eeed7369675a0d742d99c8afaf54c6adaa71c98263736b238f3d67c2b9a9a31",
+  "signature": "651Ak+wdZPY3iPDblrxvQz7VTEyCT1KAmOEy19SlYcq4c87QfFKoRAw5UbB73fMcpzy1bNfSlkuI3eo2vuhbDQ==",
+  "signed_payload": "{\"chain_scope\":\"account:corpus:run:corpus\",\"metadata\":{\"n\":-9007199254740991},\"occurred_at\":\"2026-01-02T03:04:05Z\",\"payload_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"previous_hash\":null,\"receipt_type\":\"tool.succeeded\",\"schema_version\":\"agent_receipt.v1\",\"sequence\":1,\"status\":\"recorded\",\"subject_id\":\"reading-integer-negative-2-53-minus-1\",\"subject_type\":\"tool_call\"}"
+}
